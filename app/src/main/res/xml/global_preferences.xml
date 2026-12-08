@@ -51,6 +51,12 @@
             app:key="speedInterval"
             app:title="@string/speed_interval"
             app:useSimpleSummaryProvider="true" />
+        <moe.matsuri.nb4a.ui.StepperPreference
+            app:defaultValue="3"
+            app:icon="@drawable/ic_baseline_shutter_speed_24"
+            app:key="raceCount"
+            app:summary="@string/race_count_summary"
+            app:title="@string/race_count" />
         <SwitchPreference
             app:defaultValue="true"
             app:key="profileTrafficStatistics"

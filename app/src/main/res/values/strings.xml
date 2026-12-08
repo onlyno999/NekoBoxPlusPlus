@@ -482,6 +482,8 @@
     <string name="nat_result_hint">NAT check result</string>
     <string name="tools_network">Network</string>
     <string name="mtu" translatable="false">MTU</string>
+    <string name="race_count">Race Concurrency</string>
+    <string name="race_count_summary">How many nodes race each new connection (1–10)</string>
 
     <string name="backup">Backup</string>
     <string name="backup_groups_and_configurations">Groups and configurations</string>

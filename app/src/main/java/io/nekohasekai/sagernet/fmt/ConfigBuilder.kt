@@ -537,6 +537,7 @@ fun buildConfig(
                         url = "https://www.gstatic.com/generate_204"
                         tolerance = 50
                         race = true
+                        race_count = DataStore.raceCount
                     })
                 }
             }
@@ -545,7 +546,7 @@ fun buildConfig(
         // NekoBox++ race3 (test): the lit pool as a racing group on
         // the main line -- the selector's default becomes the racing
         // group, so every new connection races the pool's best
-        // three inside the core.
+        // members inside the core.
         val mainSelector = selectorOptions
         if (racingMainPool && mainSelector != null && armedLbPool != null) {
             val memberTags = SagerDatabase.proxyDao.getByGroup(armedLbPool.first)
@@ -563,6 +564,7 @@ fun buildConfig(
                     url = "https://www.gstatic.com/generate_204"
                     tolerance = 50
                     race = true
+                    race_count = DataStore.raceCount
                 })
                 mainSelector.default_ = "lb-main"
                 mainSelector.outbounds =

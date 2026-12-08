@@ -4381,6 +4381,8 @@ public class SingBoxOptions {
 
         public Boolean race;
 
+        public Integer race_count;
+
     }
 
     public static class Rule_DefaultOptions extends Rule {

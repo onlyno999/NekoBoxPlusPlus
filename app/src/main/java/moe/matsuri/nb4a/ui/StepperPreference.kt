@@ -16,7 +16,7 @@ class StepperPreference @JvmOverloads constructor(
 
     companion object {
         const val MIN_VALUE = 1
-        const val MAX_VALUE = 10
+        const val MAX_VALUE = 20
         const val DEFAULT_VALUE = 3
     }
 

@@ -42,7 +42,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * connection into it from records; region sweeps of the lit
  * group run every 30 minutes. Route-rule load balancing is
  * separate: those pools live in the generated config as urltest
- * outbounds and never touch this state.
+ * outbounds and never touch this state. Nodes with no known
+ * region (the 未检测 section) are swept separately: every 5
+ * minutes one rotating batch of five across ALL groups is
+ * speed-tested, and nodes that answer get their region
+ * re-detected right after; an empty list skips the round.
  */
 object GroupBalancer {
 
@@ -66,6 +70,7 @@ object GroupBalancer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val roundRunning = AtomicBoolean(false)
     private val sweepRunning = AtomicBoolean(false)
+    private val untestedRunning = AtomicBoolean(false)
 
     @Volatile
     private var roundDone: kotlinx.coroutines.CompletableDeferred<Unit>? = null
@@ -276,6 +281,7 @@ object GroupBalancer {
                 while (isActive) {
                     delay(SPEED_INTERVAL_MS)
                     runSpeedRound()
+                    runUntestedRound()
                 }
             }
         }
@@ -662,6 +668,66 @@ object GroupBalancer {
         } finally {
             roundRunning.set(false)
             doneSignal.complete(Unit)
+        }
+    }
+
+    /**
+     * Untested-node sweep: nodes with no known region (the 未检测
+     * section) across ALL groups, not just the lit pool. One
+     * rotating batch of [BATCH_SIZE] every 5 minutes; nodes that
+     * answer get their region re-detected right after, so they
+     * leave the untested section. An empty list skips the round
+     * entirely — no wasted work. Lit-pool members always have a
+     * known region, so this never re-tests what the standby round
+     * already covers.
+     */
+    suspend fun runUntestedRound() {
+        if (NewNodeTester.active) return
+        if (!untestedRunning.compareAndSet(false, true)) return
+        try {
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val cursorKey = "untested|rot"
+            val lastId = prefs.getLong(cursorKey, -1L)
+            val untested = mutableListOf<ProxyEntity>()
+            val groups = withContext(Dispatchers.IO) {
+                SagerDatabase.groupDao.allGroups()
+            }
+            for (g in groups) {
+                val all = withContext(Dispatchers.IO) {
+                    SagerDatabase.proxyDao.getByGroup(g.id)
+                }
+                for (profile in all) {
+                    val known = runCatching {
+                        GeoStore.countryFor(app, profile.requireBean())
+                    }.getOrNull()
+                    if (known == null) untested.add(profile)
+                }
+            }
+            if (untested.isEmpty()) {
+                Log.i(TAG, "untested sweep: none")
+                return
+            }
+            untested.sortBy { it.id }
+            val startIdx = untested.indexOfFirst { it.id > lastId }
+                .let { if (it < 0) 0 else it }
+            val batch = (0 until minOf(BATCH_SIZE, untested.size))
+                .map { untested[(startIdx + it) % untested.size] }
+            Log.i(TAG, "untested sweep batch: ${batch.size} of ${untested.size}")
+            val answered = withContext(Dispatchers.IO) {
+                batch.map { profile ->
+                    async { profile to runCatching { testPing(profile) }.getOrDefault(false) }
+                }.awaitAll().filter { it.second }.map { it.first }
+            }
+            // Same rule as a manual test: every node that answered
+            // gets its region re-detected, even ones already filed.
+            if (answered.isNotEmpty()) {
+                GeoProbe.probeProfiles(app, answered)
+            }
+            prefs.edit().putLong(cursorKey, batch.last().id).apply()
+        } catch (e: Exception) {
+            Log.w(TAG, "untested sweep failed", e)
+        } finally {
+            untestedRunning.set(false)
         }
     }
 

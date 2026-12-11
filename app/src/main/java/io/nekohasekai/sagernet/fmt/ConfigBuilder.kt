@@ -532,6 +532,13 @@ fun buildConfig(
                         outbounds = memberTags
                         url = "https://www.gstatic.com/generate_204"
                         tolerance = 50
+                        // Route pools test on the same 5-minute rhythm
+                        // as the app's background rounds (core default
+                        // is 3 minutes). The core reads interval as a
+                        // duration string ("5m"); the generated Long
+                        // field would serialize as a JSON number and
+                        // fail config parsing, so inject via the map.
+                        _hack_config_map["interval"] = "5m"
                     })
                 }
             }
